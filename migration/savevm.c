@@ -3043,6 +3043,64 @@ static bool gem5_dump_ram(const char *gem_dir, Error **errp)
     return true;
 }
 
+/*
+ * The boot flash. QEMU virt has two CFI flash banks at address 0:
+ * virt.flash0 (the firmware, loaded with -bios or a pflash drive) and
+ * virt.flash1 (the EFI variables). gem5 models them as one CfiMemory, so
+ * the two banks are written one after the other into one store, store0.
+ */
+static bool gem5_dump_flash(const char *gem_dir, Error **errp)
+{
+    static const char *const banks[] = { "virt.flash0", "virt.flash1" };
+
+    char flash_file[307];
+    snprintf(flash_file, sizeof(flash_file),
+             "%s/system.physmem.store0.pmem", gem_dir);
+
+    RAMBlock *blocks[ARRAY_SIZE(banks)];
+    for (size_t i = 0; i < ARRAY_SIZE(banks); i++) {
+        blocks[i] = qemu_ram_block_by_name(banks[i]);
+        if (!blocks[i]) {
+            error_setg(errp, "No RAMBlock %s for the gem5 flash dump "
+                       "(see 'info ramblock')", banks[i]);
+            return false;
+        }
+        /*
+         * gem5 restores the flash in read-array mode. A bank in the middle
+         * of a command (program, erase, status or CFI query) would come
+         * back in another state.
+         */
+        if (!memory_region_is_romd(blocks[i]->mr)) {
+            error_setg(errp, "%s is not in read-array mode: the guest is "
+                       "using the flash", banks[i]);
+            return false;
+        }
+    }
+
+    gzFile gz = gzopen(flash_file, "wb1");
+    if (!gz) {
+        error_setg(errp, "Could not create flash dump file: %s", flash_file);
+        return false;
+    }
+    for (size_t i = 0; i < ARRAY_SIZE(banks); i++) {
+        if (gzwrite(gz, blocks[i]->host, blocks[i]->used_length) !=
+            (int)blocks[i]->used_length) {
+            int zerr;
+            error_setg(errp, "Could not write flash dump: %s",
+                       gzerror(gz, &zerr));
+            gzclose(gz);
+            return false;
+        }
+    }
+    if (gzclose(gz) != Z_OK) {
+        error_setg(errp, "Could not close flash dump file: %s", flash_file);
+        return false;
+    }
+
+    fprintf(stderr, "[gem5_chkpt] flash dumped to %s\n", flash_file);
+    return true;
+}
+
 static bool gem5_dump_registers(const char *gem_dir, Error **errp)
 {
     char reg_file_name[315];
@@ -3094,6 +3152,9 @@ bool generate_gem5_checkpoint(const char *name, Error **errp)
     }
 
     if (!gem5_dump_ram(gem_dir, errp)) {
+        return false;
+    }
+    if (!gem5_dump_flash(gem_dir, errp)) {
         return false;
     }
     if (!gem5_dump_registers(gem_dir, errp)) {
