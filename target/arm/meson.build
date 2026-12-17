@@ -27,6 +27,7 @@ arm_system_ss.add(files(
   'qflex-gic.c',
   'qflex-virtio.c',
   'qflex-uart-rtc.c',
+  'qflex-pflash.c',
   'machine.c',
   'ptw.c',
 ))
