@@ -160,6 +160,7 @@ struct VirtMachineState {
     bool ras;
     bool mte;
     bool dtb_randomness;
+    bool dma_coherent;
     OnOffAuto acpi;
     VirtGICType gic_version;
     VirtIOMMUType iommu;

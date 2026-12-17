@@ -1102,7 +1102,9 @@ static void create_virtio_devices(const VirtMachineState *vms)
         qemu_fdt_setprop_cells(ms->fdt, nodename, "interrupts",
                                GIC_FDT_IRQ_TYPE_SPI, irq,
                                GIC_FDT_IRQ_FLAGS_EDGE_LO_HI);
-        qemu_fdt_setprop(ms->fdt, nodename, "dma-coherent", NULL, 0);
+        if (vms->dma_coherent) {
+            qemu_fdt_setprop(ms->fdt, nodename, "dma-coherent", NULL, 0);
+        }
         g_free(nodename);
     }
 }
@@ -1288,7 +1290,9 @@ static FWCfgState *create_fw_cfg(const VirtMachineState *vms, AddressSpace *as)
                             "compatible", "qemu,fw-cfg-mmio");
     qemu_fdt_setprop_sized_cells(ms->fdt, nodename, "reg",
                                  2, base, 2, size);
-    qemu_fdt_setprop(ms->fdt, nodename, "dma-coherent", NULL, 0);
+    if (vms->dma_coherent) {
+        qemu_fdt_setprop(ms->fdt, nodename, "dma-coherent", NULL, 0);
+    }
     g_free(nodename);
     return fw_cfg;
 }
@@ -1372,7 +1376,9 @@ static void create_smmu(const VirtMachineState *vms,
     qemu_fdt_setprop(ms->fdt, node, "interrupt-names", irq_names,
                      sizeof(irq_names));
 
-    qemu_fdt_setprop(ms->fdt, node, "dma-coherent", NULL, 0);
+    if (vms->dma_coherent) {
+        qemu_fdt_setprop(ms->fdt, node, "dma-coherent", NULL, 0);
+    }
 
     qemu_fdt_setprop_cell(ms->fdt, node, "#iommu-cells", 1);
 
@@ -1492,7 +1498,9 @@ static void create_pcie(VirtMachineState *vms)
     qemu_fdt_setprop_cell(ms->fdt, nodename, "linux,pci-domain", 0);
     qemu_fdt_setprop_cells(ms->fdt, nodename, "bus-range", 0,
                            nr_pcie_buses - 1);
-    qemu_fdt_setprop(ms->fdt, nodename, "dma-coherent", NULL, 0);
+    if (vms->dma_coherent) {
+        qemu_fdt_setprop(ms->fdt, nodename, "dma-coherent", NULL, 0);
+    }
 
     if (vms->msi_phandle) {
         qemu_fdt_setprop_cells(ms->fdt, nodename, "msi-map",
@@ -2443,6 +2451,20 @@ static void virt_set_its(Object *obj, bool value, Error **errp)
     vms->its = value;
 }
 
+static bool virt_get_dma_coherent(Object *obj, Error **errp)
+{
+    VirtMachineState *vms = VIRT_MACHINE(obj);
+
+    return vms->dma_coherent;
+}
+
+static void virt_set_dma_coherent(Object *obj, bool value, Error **errp)
+{
+    VirtMachineState *vms = VIRT_MACHINE(obj);
+
+    vms->dma_coherent = value;
+}
+
 static bool virt_get_dtb_randomness(Object *obj, Error **errp)
 {
     VirtMachineState *vms = VIRT_MACHINE(obj);
@@ -3059,6 +3081,14 @@ static void virt_machine_class_init(ObjectClass *oc, void *data)
                                           "Set on/off to enable/disable "
                                           "ITS instantiation");
 
+    object_class_property_add_bool(oc, "dma-coherent", virt_get_dma_coherent,
+                                   virt_set_dma_coherent);
+    object_class_property_set_description(oc, "dma-coherent",
+                                          "Set on/off to mark the devices "
+                                          "(PCIe host, virtio-mmio, fw-cfg, "
+                                          "SMMU) dma-coherent in the device "
+                                          "tree (default on)");
+
     object_class_property_add_bool(oc, "dtb-randomness",
                                    virt_get_dtb_randomness,
                                    virt_set_dtb_randomness);
@@ -3113,6 +3143,9 @@ static void virt_instance_init(Object *obj)
     vms->highmem_ecam = !vmc->no_highmem_ecam;
     vms->highmem_mmio = true;
     vms->highmem_redists = true;
+
+    /* Devices are DMA-coherent in the device tree by default */
+    vms->dma_coherent = true;
 
     if (vmc->no_its) {
         vms->its = false;
