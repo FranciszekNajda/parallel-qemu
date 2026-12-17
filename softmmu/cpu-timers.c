@@ -76,6 +76,10 @@ int64_t cpu_get_ticks(void)
 int64_t cpu_get_clock_locked(void)
 {
     if (quantum_enabled()) {
+        if (!timers_state.cpu_ticks_enabled) {
+            /* VM stopped: the guest time saved by cpu_disable_ticks() */
+            return timers_state.cpu_clock_offset;
+        }
         return timers_state.virtual_clock_snapshot + timers_state.quantum_set_time;
     }
     int64_t time;
