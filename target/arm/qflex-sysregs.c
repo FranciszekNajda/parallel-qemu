@@ -122,7 +122,7 @@ static uint64_t qflex_mpidr(ARMCPU *cpu)
 
     if (arm_feature(&cpu->env, ARM_FEATURE_V7MP)) {
         mpidr |= (1ULL << 31);              /* RES1 bit */
-        if (cpu->core_count == 1) {
+        if (cpu->mp_is_up) {
             mpidr |= (1ULL << 30);          /* U bit: uniprocessor */
         }
     }
